@@ -141,12 +141,13 @@ Háromféleképpen lehet felrakni. **Én a 2/A módszerrel csináltam**, nálam 
 Két alkalmazást (add-ont) raksz fel: magát az **MCP szervert**, és mellé egy **Webhook Proxy**-t, ami a Nabu Casán keresztül kiviszi a netre. Port nyitás és külön tunnel nem kell.
 
 > A HA 2026.2 óta az **Add-onok** neve **Alkalmazások** (angolul: Apps). Régebbi HA-n ugyanez: **Beállítások → Kiegészítők → Kiegészítő-bolt**.
+> A gombneveket a saját magyar nyelvű HA-mon (2026.11.3) néztem meg.
 
 #### 1. A repó hozzáadása
 
-1. **Beállítások → Alkalmazások** → az alkalmazásbolt megnyitása (angolul: **Install app** / App Store)
-2. Jobb fent: **⋮** (három pont) → **Tárolók / Repositories**
-3. Másold be ezt, és nyomd meg a **Hozzáadás / Add** gombot:
+1. **Beállítások → Alkalmazások** → jobb lent a kék **Alkalmazás telepítése** gomb. Megnyílik az **Alkalmazásbolt**.
+2. Jobb fent: **⋮** (három pont) → **Tárolók**
+3. Másold be ezt, és add hozzá:
    ```
    https://github.com/homeassistant-ai/ha-mcp
    ```
@@ -154,17 +155,17 @@ Két alkalmazást (add-ont) raksz fel: magát az **MCP szervert**, és mellé eg
 
 #### 2. Az MCP szerver telepítése
 
-1. A boltban görgess le az új szekcióhoz, és nyisd meg: **Home Assistant MCP Server**
-2. **Telepítés / Install** → várd meg, míg végez
-3. **Indítás / Start**
+1. Az Alkalmazásboltban görgess le az új szekcióhoz, és nyisd meg: **Home Assistant MCP Server**
+2. **Telepítés** → várd meg, míg végez
+3. **Indítás**
 
-A **Napló / Log** fülön megjelenik egy `http://<HA-IP>:9583/private_...` cím. **Ez csak a helyi hálón működik**, ezt a Claude nem éri el, ezért kell a következő lépés.
+Az alkalmazás oldalán négy fül van: **Információ, Dokumentáció, Konfiguráció, Napló**. A **Napló** fülön megjelenik egy `http://<HA-IP>:9583/private_...` cím. **Ez csak a helyi hálón működik**, ezt a Claude nem éri el, ezért kell a következő lépés.
 
 #### 3. A Webhook Proxy telepítése
 
 1. Ugyanabban a boltban, ugyanabban a szekcióban: **Webhook Proxy for HA MCP** (a nevében benne van a „Nabu Casa”, nálam így látszik: *Nabu Casa - Webhook Proxy for HA MCP*)
 2. **Telepítés** → **Indítás**
-3. **Indítsd újra az egész Home Assistantot**: Beállítások → jobb fent **⋮** → **Home Assistant újraindítása** (teljes újraindítás, nem csak gyors újratöltés).
+3. **Indítsd újra az egész Home Assistantot**: **Beállítások** → jobb fent **⋮** → **Home Assistant újraindítása**. Teljes újraindítás kell, nem csak gyors újratöltés.
    **Ezt ne hagyd ki!** Újraindítás nélkül a webhook nem él, és a Claude nem találja a szervert.
 
 A proxy beállításaihoz **nem kell nyúlni**: Nabu Casánál magától felismeri a külső címet, és magától megtalálja az MCP szerver add-ont. Nálam is minden alapon van.
@@ -172,7 +173,7 @@ Ha **nem Nabu Casát** használsz, a proxy beállításainál add meg a HA publi
 
 #### 4. A távoli URL kimásolása
 
-**Webhook Proxy for HA MCP → Napló / Log fül**
+**Beállítások → Alkalmazások → Nabu Casa - Webhook Proxy for HA MCP → Napló fül**
 
 Keresd a **MCP Server URL (remote)** sort. Valahogy így néz ki:
 
@@ -198,7 +199,7 @@ Kész. Ugorj a [Kipróbálás](#kipróbálás) részre.
 
 Ha nem akarod, hogy maga az URL legyen a kulcs:
 
-1. **Webhook Proxy → Konfiguráció / Configuration** → kapcsold be: **Show unused optional configuration options**
+1. **Webhook Proxy → Konfiguráció fül** → kapcsold be: **Show unused optional configuration options**
 2. **Enable OAuth (Beta)**: be
 3. **OAuth Mode**: hagyd üresen, vagy `ha_auth`
 4. Mentés, majd indítsd újra a proxyt.
