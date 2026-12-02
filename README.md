@@ -12,6 +12,9 @@ Gyakorlatból írtam, nem fordítás. Ezekbe a hibákba mind belefutottam, hogy 
 - [Melyik utat válaszd?](#melyik-utat-válaszd)
 - [1. út – Hivatalos MCP Server integráció](#1-út--hivatalos-mcp-server-integráció)
 - [2. út – HA-MCP (teljes hozzáférés)](#2-út--ha-mcp-teljes-hozzáférés)
+  - [2/A – Add-on + Webhook Proxy (így csináltam én)](#2a--add-on--webhook-proxy-így-csináltam-én)
+  - [2/B – HACS custom component](#2b--hacs-custom-component-add-on-nélkül)
+  - [2/C – Docker / uvx](#2c--docker--uvx-haladóknak)
 - [Kipróbálás](#kipróbálás)
 - [Hibaelhárítás](#hibaelhárítás)
 - [Biztonság](#biztonság)
@@ -41,7 +44,7 @@ Ingyenes fiókkal is működik, de abban csak **egy** egyéni connector lehet.
 
 | | 1. Hivatalos MCP Server | 2. HA-MCP (közösségi) |
 |---|---|---|
-| Telepítés | beépített integráció | HACS custom component |
+| Telepítés | beépített integráció | add-on + Webhook Proxy, vagy HACS |
 | Eszközök vezérlése | ✔ | ✔ |
 | Mit lát? | a kitett (exposed) entitásokat, vagy adminnal mindet | mindent |
 | Automatizáció / script írása, javítása | ✘ | ✔ |
@@ -49,7 +52,7 @@ Ingyenes fiókkal is működik, de abban csak **egy** egyéni connector lehet.
 | Logok, előzmények, HACS, backup | korlátozott | ✔ |
 | Kinek ajánlott | aki csak beszélgetve akar kapcsolgatni | aki a Claude-dal akarja építeni a rendszerét |
 
-Én a **2. utat** használom.
+Én a **2. utat** használom, add-onnal (2/A).
 
 ---
 
@@ -114,13 +117,88 @@ Kész. Ugorj a [Kipróbálás](#kipróbálás) részre.
 
 A [HA-MCP](https://github.com/homeassistant-ai/ha-mcp) közösségi projekt, több mint 90 eszközzel (tool). Ezzel a Claude entitásokat, eszközöket, automatizációkat, scripteket, jeleneteket, dashboardokat, segédeket, logokat, előzményeket, HACS-t és backupot is kezel.
 
-### Mi kell hozzá?
+Háromféleképpen lehet felrakni. **Én a 2/A módszerrel csináltam**, ez fut nálam most is.
 
-- **HACS** telepítve
-- kívülről elérhető HA (Nabu Casa vagy reverse proxy)
-- admin fiók
+| | Mi kell hozzá | Melyik HA-n megy |
+|---|---|---|
+| **2/A – Add-on + Webhook Proxy** (így csináltam én) | Nabu Casa vagy reverse proxy | Home Assistant OS (ahol van add-on / app bolt) |
+| **2/B – HACS custom component** | HACS + Nabu Casa vagy reverse proxy | bármelyik (OS, Container, Core) |
+| **2/C – Docker / uvx a saját gépen** | parancssor | bármelyik, haladóknak |
 
-### 1. Telepítés HACS-ból
+---
+
+### 2/A – Add-on + Webhook Proxy (így csináltam én)
+
+Két add-ont raksz fel: magát az **MCP szervert**, és mellé egy **Webhook Proxy**-t, ami a Nabu Casán keresztül kiviszi a netre. Port nyitás és külön tunnel nem kell.
+
+> HA 2026.2 óta az **Add-onok** neve **Apps (Alkalmazások)**. Régebbi HA-n ugyanez **Beállítások → Kiegészítők → Kiegészítő-bolt**.
+
+#### 1. A repó hozzáadása az app boltba
+
+1. **Beállítások → Apps → Install app** (régebbin: Kiegészítők → Kiegészítő-bolt)
+2. Jobb fent: **⋮** (három pont) → **Repositories**
+3. Másold be ezt, és nyomd meg az **Add** gombot:
+   ```
+   https://github.com/homeassistant-ai/ha-mcp
+   ```
+4. Zárd be az ablakot, és frissítsd az oldalt (F5).
+
+#### 2. Az MCP szerver telepítése
+
+1. A boltban görgess le az új szekcióhoz, és nyisd meg: **Home Assistant MCP Server**
+2. **Install** → várd meg, míg végez
+3. **Start**
+
+A **Log** fülön megjelenik egy `http://<HA-IP>:9583/private_...` cím. **Ez csak a helyi hálón működik**, ezt a Claude nem éri el, ezért kell a következő lépés.
+
+#### 3. A Webhook Proxy telepítése
+
+1. Ugyanabban a boltban, ugyanabban a szekcióban: **Webhook Proxy for HA MCP** (nálam így jelenik meg: *Nabu Casa - Webhook Proxy for HA MCP*)
+2. **Install** → **Start**
+3. Ha a HA kéri, **indítsd újra a Home Assistantot** (a Beállításoknál megjelenik egy javítás / Repair újraindítás gombbal). Ez az első telepítésnél kötelező.
+
+A proxy beállításaihoz **nem kell nyúlni**: üresen hagyva magától felismeri a Nabu Casát, és magától megtalálja az MCP szerver add-ont. Nálam is minden alapon van.
+
+#### 4. A távoli URL kimásolása
+
+**Webhook Proxy for HA MCP → Log fül**
+
+Keresd a **MCP Server URL (remote)** sort. Valahogy így néz ki:
+
+```
+https://xxxxxxxx.ui.nabu.casa/api/webhook/mcp_xxxxxxxxxxxxxxxx
+```
+
+Ezt másold ki, **egészben**.
+
+> ⚠ **Ez az URL maga a kulcs.** Alapbeállításon nincs mögötte jelszó: aki ismeri, hozzáfér a HA-dhoz. Ne tedd ki képernyőképen, Facebookon, sehol.
+
+#### 5. Connector hozzáadása a Claude-ban
+
+1. Claude → **Settings → Connectors → Add → Add custom connector** (az újabb felületen ez a **Customize** vagy **Plugins** alatt lehet)
+2. **Name:** `Home Assistant`
+3. **URL:** a webhook URL a 4. lépésből → **Continue**
+4. Amit a Claude magától felismer, azt hagyd úgy. Alapbeállítású proxynál ez: **Authentication: No sign in**. Client ID-t, Secretet **nem** kell beírni.
+5. **Add**. Ha megjelenik a **Connect** gomb, nyomd meg.
+
+Kész. Ugorj a [Kipróbálás](#kipróbálás) részre.
+
+#### Opcionális: HACS komponens az add-on mellé
+
+Nálam az add-on mellett fent van a **HA-MCP Custom Component** is a HACS-ból (`ha_mcp_tools`), külön szerver beállítása nélkül. Az add-on bizonyos funkciói ezen keresztül érnek el olyan dolgokat, amikhez magában nem férne hozzá. Nem kötelező, enélkül is működik. Telepítése ugyanaz, mint a 2/B 1. lépése.
+
+#### Opcionális: bejelentkezés a webhook elé (OAuth, béta)
+
+Ha nem akarod, hogy maga az URL legyen a kulcs: **Webhook Proxy → Configuration → Enable OAuth** bekapcsolása. Az ajánlott **ha_auth** módban a saját HA-fiókoddal jelentkezel be, a connectorban a Client ID és a Secret üresen marad. Ilyenkor a Claude-ban a **Sign in now** és a **Use Claude's published identity** opciót kell választani.
+Ha OAuth módot váltasz, **töröld és add hozzá újra** a connectort a Claude-ban. Én ezt nem használom.
+
+---
+
+### 2/B – HACS custom component (add-on nélkül)
+
+Ez a HA-MCP projekt által elsőként ajánlott módszer, és olyan HA-n is megy, ahol nincs add-on bolt. Ehhez nem kell Webhook Proxy, mert saját webhookja van.
+
+#### 1. Telepítés HACS-ból
 
 1. Nyisd meg a **HACS**-t.
 2. Jobb fent: **⋮** (három pont) → **Custom repositories**
@@ -132,13 +210,13 @@ A [HA-MCP](https://github.com/homeassistant-ai/ha-mcp) közösségi projekt, tö
 4. Keresd meg a listában: **HA-MCP**, és nyomd meg: **Download**.
 5. **Indítsd újra a Home Assistantot** (Beállítások → jobb fent ⋮ → Újraindítás).
 
-### 2. Integráció hozzáadása
+#### 2. Integráció hozzáadása
 
 1. **Beállítások → Eszközök és szolgáltatások → Integráció hozzáadása**
 2. Keresd meg: **HA-MCP Custom Component**
 3. Válaszd: **HA-MCP Server** → **Submit**. Ezzel el is indul a szerver.
 
-### 3. URL kimásolása
+#### 3. URL kimásolása
 
 **Beállítások → Eszközök és szolgáltatások → HA-MCP Custom Component → HA-MCP Server → Configure**
 
@@ -150,27 +228,25 @@ https://xxxxxxxx.ui.nabu.casa/api/webhook/xxxxxxxxxxxxxxxx
 
 (Ugyanez kiíródik a HA logba is, és értesítést is kapsz róla.)
 
-> ⚠ **Ez az URL maga a kulcs.** Aki ismeri, hozzáfér a HA-dhoz. Ne tedd ki képernyőképen, Facebookon, sehol.
+#### 4. Connector hozzáadása a Claude-ban
 
-### 4. Connector hozzáadása a Claude-ban
+Ugyanúgy, mint a 2/A 5. lépésében: **Add custom connector** → név + URL → az OAuth mezőket **hagyd üresen** → **Add** → **Connect**.
 
-Settings → Connectors → **Add → Add custom connector**
+#### Csak olvasási mód
 
-- **Name:** `Home Assistant`
-- **MCP Server URL:** a webhook URL a 3. lépésből
-- Az OAuth mezőket itt **hagyd üresen**.
-- **Add** → **Connect**
+Ha azt akarod, hogy a Claude csak nézelődni tudjon, és ne módosíthasson semmit, tedd az URL végére ezt: `/readonly`.
 
-### Csak olvasási mód
+---
 
-Ha azt akarod, hogy a Claude csak nézelődni tudjon, és ne módosíthasson semmit, tedd a webhook URL végére ezt: `/readonly`.
+### 2/C – Docker / uvx (haladóknak)
 
-### Add-onos változat (régebbi módszer)
+Ha a HA-d nem HA OS, és HACS-ot sem akarsz, a HA-MCP futhat Dockerben vagy `uvx`-szel külön gépen is. Ezt nem csináltam meg, ezért nem írom le lépésenként. A projekt varázslója az adott klienshez legenerálja a beállítást: https://homeassistant-ai.github.io/ha-mcp/setup/
 
-Ha HA OS-t használsz, add-onként is mehet: **Home Assistant MCP Server** add-on + **Webhook Proxy** add-on (repó: `https://github.com/homeassistant-ai/ha-mcp`). Ilyenkor a URL a Webhook Proxy **Napló** (Log) fülén van.
-Ez is működik, én is így kezdtem, de a custom component egyszerűbb, mert ahhoz nem kell proxy.
+---
 
-**Csak egyféleképpen telepítsd!** Ha add-on és custom component is fut, vagy két connector mutat ugyanarra, a kapcsolat beakadhat.
+### Fontos: egy szerver, egy connector
+
+**Ne fusson két HA-MCP szerver egyszerre** (például az add-on **és** a 2/B-s „HA-MCP Server” bejegyzés), és ne legyen két connector a Claude-ban ugyanarra a HA-ra. Ilyenkor a kapcsolat beakadhat. Ha váltasz, a régit töröld.
 
 ---
 
@@ -202,7 +278,7 @@ Ha a meglévő connectornál nincs Edit gomb: **⋮ → Remove**, aztán add hoz
 ### 502 Bad Gateway, „connector disconnected”, HA-újraindítás után
 A HA fut, de a Claude nem éri el. Megoldás:
 1. Claude → Settings → Connectors → Home Assistant → **⋮ → Remove**
-2. Másold ki újra a **friss** URL-t (2. út: Configure képernyő, add-onnál a Webhook Proxy logja).
+2. Másold ki újra a **friss** URL-t (2/A: a Webhook Proxy **Log** fülén, 2/B: a Configure képernyőn).
 3. Add hozzá újra a connectort → **Connect**.
 
 ### „Unknown tool” hiba, vagy nem látszanak az új funkciók
@@ -226,8 +302,8 @@ Próbáld ki mobilneten (Wi-Fi kikapcsolva), hogy megnyílik-e a böngészőben 
 
 - **Előtte csinálj backupot.** A 2. út admin szintű hozzáférést ad: a Claude automatizációt ír át, entitást töröl, ha erre kéred, vagy ha rosszul érti.
 - **Olvasd el, mit akar csinálni**, mielőtt jóváhagyod a műveletet. A „mindig engedélyez” kényelmes, de figyelj vele.
-- **A webhook URL titkos.** Ha kiszivárgott: töröld és add hozzá újra az integrációt, így új URL-t kapsz.
-- Ha csak nézelődni akarsz: 1. útnál **Read-only**, 2. útnál `/readonly` az URL végén.
+- **A webhook URL titkos.** Alapbeállításon ez az egyetlen kulcs. Ha szigorúbb védelmet akarsz, kapcsold be a Webhook Proxyban az OAuth-ot (lásd 2/A, opcionális rész).
+- Ha csak nézelődni akarsz: 1. útnál **Read-only**, 2/B-nél `/readonly` az URL végén.
 
 ---
 
@@ -235,6 +311,7 @@ Próbáld ki mobilneten (Wi-Fi kikapcsolva), hogy megnyílik-e a böngészőben 
 
 - Home Assistant – Model Context Protocol Server: https://www.home-assistant.io/integrations/mcp_server/
 - HA-MCP (közösségi MCP szerver): https://github.com/homeassistant-ai/ha-mcp
+- HA-MCP add-on leírás (Webhook Proxy-val): https://github.com/homeassistant-ai/ha-mcp/blob/master/homeassistant-addon/DOCS.md
 - HA-MCP Custom Component (HACS): https://github.com/homeassistant-ai/ha-mcp-integration
 - HA-MCP GYIK / hibaelhárítás: https://homeassistant-ai.github.io/ha-mcp/faq
 
